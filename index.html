@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>JavaScript Quiz</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: #f4f6f9;
+      display:flex;
+      justify-content:center;
+      align-items:flex-start;
+      min-height:100vh;
+      padding:30px;
+      margin:0;
+    }
+
+    .container {
+      width:100%;
+      max-width:760px;
+      background:#fff;
+      padding:20px;
+      border-radius:12px;
+      box-shadow:0 6px 20px rgba(0,0,0,0.08);
+      position:relative;
+    }
+
+    h1,h2 { text-align:center; margin:8px 0; }
+    p { color:#333; }
+
+    .btn {
+      display:block;
+      width:100%;
+      padding:10px;
+      margin:8px 0;
+      border:1px solid #333;
+      border-radius:6px;
+      background:#fff;
+      color:#000;
+      font-size:1rem;
+      cursor:pointer;
+      transition:0.14s ease;
+    }
+    .btn:hover { background:#f1f1f1; }
+
+    /* selected option only */
+    .btn.selected { background:#000; color:#fff; }
+
+    .hide { display:none; }
+
+    .timer { text-align:right; font-weight:bold; color:#ff4500; margin-bottom:8px; }
+
+    #answers .btn { text-align:left; }
+
+    .nav-btns { display:flex; justify-content:space-between; gap:8px; margin-top:10px; }
+    .nav-btns .btn { width:48%; }
+
+    .result { margin-top:18px; text-align:left; line-height:1.6; }
+    .error { color:red; text-align:center; font-weight:bold; margin-top:10px; }
+
+    .pass { color:green; font-weight:bold; font-size:1.1rem; }
+    .fail { color:red; font-weight:bold; font-size:1.1rem; }
+
+    #celebrateBtn {
+      display:block;
+      margin:14px auto 0;
+      padding:10px 18px;
+      border:1px solid #333;
+      border-radius:6px;
+      background:#fff;
+      cursor:pointer;
+    }
+
+    /* Celebration (bottom-right inside result card) */
+    #celebration {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      width:160px;
+      height:180px;
+      pointer-events:none;
+      overflow:visible;
+    }
+
+    .particle {
+      position:absolute;
+      bottom:0;
+      font-size:20px;
+      animation: risePause 2s ease-out forwards;
+      opacity:0.95;
+      transform-origin:center;
+    }
+
+    .paper {
+      position:absolute;
+      bottom:0;
+      width:10px;
+      height:14px;
+      border-radius:2px;
+      animation: risePause 2s ease-out forwards;
+      opacity:0.95;
+    }
+
+    /* rise then pause permanently in mid-air (end-state retained) */
+    @keyframes risePause {
+      0%   { transform: translateY(0) rotate(0deg) scale(1); opacity:1; }
+      60%  { transform: translateY(-120px) rotate(10deg) scale(0.95); opacity:1; }
+      85%  { transform: translateY(-135px) rotate(-8deg) scale(0.92); opacity:1; }
+      100% { transform: translateY(-140px) rotate(0deg) scale(0.9); opacity:1; } /* final: stays */
+    }
+
+    /* small responsive tweaks */
+    @media (max-width:520px) {
+      .container { padding:14px; }
+      #celebration { right:10px; bottom:10px; width:120px; height:140px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Start Screen -->
+    <div id="start-screen">
+      <h1>📝 JavaScript Quiz</h1>
+      <p>This quiz contains <strong>40 JavaScript questions</strong> (≈30% theoretical, 70% short programming/output).<br>
+      Each question has a 1 minute timer. If the user switches away from the tab/window 3 times the quiz ends. <br>
+      The quiz will only start once administrator's start time has arrived.</p>
+
+      <label>Admin Start Time:
+        <input id="startTime" type="datetime-local" style="width:100%; margin-top:8px; padding:8px; border-radius:6px; border:1px solid #ccc;">
+      </label>
+
+      <button id="startBtn" class="btn" disabled>Start Quiz</button>
+    </div>
+
+    <!-- Quiz Screen -->
+    <div id="quiz-screen" class="hide">
+      <div class="timer" id="timer">01:00</div>
+      <h2 id="question">Question text</h2>
+      <div id="answers" aria-live="polite"></div>
+
+      <div class="nav-btns">
+        <button id="prevBtn" class="btn">⬅ Previous</button>
+        <button id="nextBtn" class="btn">Next ➡</button>
+      </div>
+    </div>
+
+    <!-- Result Screen -->
+    <div id="result-screen" class="hide">
+      <h2>Quiz Results</h2>
+      <div class="result" id="finalResult"></div>
+      <div class="error" id="errorMsg"></div>
+      <button id="celebrateBtn" class="hide">🎉 Celebrate Again</button>
+
+      <!-- WOW celebration area (particles rise and pause mid-air) -->
+      <div id="celebration" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <script>
+    // -------------------------------
+    // 40 questions: ~12 theoretical, ~28 programming
+    // (Real JS interview-style + output questions)
+    // -------------------------------
+    const quizData = [
+      /* 12 theoretical (approx 30%) */
+      { q:"Who created JavaScript?", options:["Brendan Eich","Tim Berners-Lee","James Gosling","Linus Torvalds"], answer:0 },
+      { q:"Which year was JavaScript first released?", options:["1991","1995","2000","2005"], answer:1 },
+      { q:"JavaScript is a ____ typed language.", options:["Strongly typed","Dynamically typed","Statically typed","Weakly typed"], answer:1 },
+      { q:"Which organization standardizes JavaScript (ECMAScript)?", options:["W3C","ECMA","IETF","ISO"], answer:1 },
+      { q:"Which symbol starts a single-line comment in JS?", options:["<!--","//","/*","##"], answer:1 },
+      { q:"Which of the following is not a primitive in JS?", options:["String","Boolean","Object","Number"], answer:2 },
+      { q:"What does === check?", options:["Value only","Type only","Value and type (strict)","Reference only"], answer:2 },
+      { q:"Which keyword creates a block-scoped variable?", options:["var","let","const","store"], answer:2 },
+      { q:"What does DOM stand for?", options:["Document Object Model","Data Oriented Model","Document Oriented Memory","Display Object Model"], answer:0 },
+      { q:"Which method converts a JS object to JSON string?", options:["JSON.parse","JSON.stringify","Object.toJSON","toString"], answer:1 },
+      { q:"Which array method removes the last element?", options:["push","pop","shift","unshift"], answer:1 },
+      { q:"Which operator performs nullish coalescing?", options:["||","??","&&","!"], answer:1 },
+
+      /* 28 programming / output style */
+      { q:"console.log(typeof NaN);", options:["'NaN'","'undefined'","'number'","'object'"], answer:2 },
+      { q:"console.log(1 + '1');", options:["2","'11'","NaN","Error"], answer:1 },
+      { q:"[1,2,3].map(x => x*2); // →", options:["[2,4,6]","[1,2,3]","[NaN,NaN,NaN]","Error"], answer:0 },
+      { q:"console.log([] == false);", options:["true","false","Error","undefined"], answer:0 },
+      { q:"console.log(null == undefined);", options:["true","false","Error","undefined"], answer:0 },
+      { q:"console.log(0 === -0);", options:["true","false","Depends on engine","undefined"], answer:0 },
+      { q:"console.log('5' - 2);", options:["3","'52'","NaN","Error"], answer:0 },
+      { q:"console.log([1,2] + [3,4]);", options:["'1,23,4'","'1,2,3,4'","[1,2,3,4]","Error"], answer:0 }, // note: + on arrays gives string "1,23,4"
+      { q:"console.log(typeof null);", options:["'object'","'null'","'undefined'","'boolean'"], answer:0 },
+      { q:"console.log(Boolean(''));", options:["true","false","undefined","Error"], answer:1 },
+      { q:"console.log([...'abc']);", options:["['a','b','c']","['abc']","['a b c']","Error"], answer:0 },
+      { q:"console.log([1,2,3].length);", options:["2","3","undefined","error"], answer:1 },
+      { q:"console.log(typeof (()=>{}));", options:["'function'","'object'","'undefined'","'symbol'"], answer:0 },
+      { q:"console.log(!!null);", options:["true","false","Error","undefined"], answer:1 },
+      { q:"console.log(isNaN('hello'));", options:["true","false","Error","undefined"], answer:0 },
+      { q:"console.log(+'5');", options:["5","'5'","NaN","Error"], answer:0 },
+      { q:"console.log(Math.max(...[1,5,3]));", options:["1","3","5","undefined"], answer:2 },
+      { q:"console.log([1,2,3].includes(2));", options:["true","false","Error","undefined"], answer:0 },
+      { q:"console.log([].length);", options:["0","undefined","null","Error"], answer:0 },
+      { q:"console.log([1,2,3].slice(1));", options:["[1,2]","[2,3]","[3]","Error"], answer:1 },
+      { q:"console.log(['a','b'].join('-'));", options:["'a-b'","'ab'","['a','b']","Error"], answer:0 },
+      { q:"console.log(typeof Symbol());", options:["'string'","'symbol'","'object'","'undefined'"], answer:1 },
+      { q:"console.log([10,20,30].find(x=>x>15));", options:["10","20","30","undefined"], answer:1 },
+      { q:"console.log([10,20,30].filter(x=>x>15));", options:["[10]","[20,30]","[30]","undefined"], answer:1 },
+      { q:"console.log([10,20,30].reduce((a,b)=>a+b,0));", options:["10","20","30","60"], answer:3 },
+      { q:"console.log([...'123']);", options:["['1','2','3']","[123]","'123'","Error"], answer:0 },
+      { q:"console.log(parseInt('010'));", options:["8","10","0","Error"], answer:1 },
+      { q:"console.log(Boolean([]));", options:["true","false","undefined","Error"], answer:0 }
+    ];
+
+    // shuffle helper (Fisher-Yates)
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+
+    // DOM refs
+    const startTimeInput = document.getElementById("startTime");
+    const startBtn = document.getElementById("startBtn");
+    const startScreen = document.getElementById("start-screen");
+    const quizScreen = document.getElementById("quiz-screen");
+    const resultScreen = document.getElementById("result-screen");
+    const timerEl = document.getElementById("timer");
+    const questionEl = document.getElementById("question");
+    const answersEl = document.getElementById("answers");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const finalResult = document.getElementById("finalResult");
+    const errorMsg = document.getElementById("errorMsg");
+    const celebrateBtn = document.getElementById("celebrateBtn");
+    const celebration = document.getElementById("celebration");
+
+    // quiz state
+    let shuffledQuestions = [];
+    let currentIndex = 0;
+    let timer = null;
+    let timeRemaining = 60;
+    let selectedAnswers = []; // null = not answered, -1 = timed out, 0..3 = choice index
+    let score = 0;
+    let wrong = 0;
+    let blurCount = 0;
+    let quizActive = false;
+
+    // Enable start button only when admin enters a datetime
+    startTimeInput.addEventListener("input", () => {
+      startBtn.disabled = !startTimeInput.value;
+    });
+
+    // Start quiz
+    startBtn.addEventListener("click", () => {
+      const adminTime = new Date(startTimeInput.value);
+      const now = new Date();
+      if (isNaN(adminTime.getTime())) {
+        alert("Please enter a valid start time.");
+        return;
+      }
+      if (adminTime > now) {
+        alert("Quiz can only start at " + adminTime.toLocaleString());
+        return;
+      }
+      // prepare quiz
+      shuffledQuestions = quizData.slice(); // copy
+      shuffleArray(shuffledQuestions);
+      selectedAnswers = Array(shuffledQuestions.length).fill(null);
+      currentIndex = 0;
+      score = 0;
+      wrong = 0;
+      blurCount = 0;
+      quizActive = true;
+
+      startScreen.classList.add("hide");
+      resultScreen.classList.add("hide");
+      quizScreen.classList.remove("hide");
+      showQuestion();
+    });
+
+    // Show question
+    function showQuestion() {
+      // if finished
+      if (currentIndex >= shuffledQuestions.length) {
+        endQuiz(false);
+        return;
+      }
+
+      const q = shuffledQuestions[currentIndex];
+      questionEl.textContent = (currentIndex + 1) + ". " + q.q;
+      answersEl.innerHTML = "";
+
+      const letters = ["A","B","C","D"];
+      q.options.forEach((opt, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.textContent = letters[i] + ". " + opt;
+        // If this question already answered (selected or timed out), disable and show selected highlight (only selected)
+        if (selectedAnswers[currentIndex] !== null) {
+          btn.disabled = true;
+          if (selectedAnswers[currentIndex] === i) {
+            btn.classList.add("selected");
+          }
+        } else {
+          btn.addEventListener("click", () => {
+            // only allow if still null
+            if (selectedAnswers[currentIndex] === null) {
+              selectAnswer(i, btn);
+            }
+          });
+        }
+        answersEl.appendChild(btn);
+      });
+
+      // reset and start timer for this question
+      resetTimer();
+    }
+
+    // select an answer for current question
+    function selectAnswer(choiceIndex, btn) {
+      // ensure not previously answered
+      if (selectedAnswers[currentIndex] !== null) return;
+
+      selectedAnswers[currentIndex] = choiceIndex;
+      // grade
+      const q = shuffledQuestions[currentIndex];
+      if (choiceIndex === q.answer) score++;
+      else wrong++;
+
+      // highlight only the selected button
+      btn.classList.add("selected");
+
+      // disable all answer buttons for this question
+      document.querySelectorAll("#answers .btn").forEach(b => b.disabled = true);
+
+      // stop timer for current question
+      clearInterval(timer);
+      // Note: do NOT auto-advance — user can use Next button or nav buttons
+    }
+
+    // Timer handling
+    function resetTimer() {
+      clearInterval(timer);
+      timeRemaining = 60;
+      timerEl.textContent = formatTime(timeRemaining);
+
+      timer = setInterval(() => {
+        timeRemaining--;
+        timerEl.textContent = formatTime(timeRemaining);
+        if (timeRemaining <= 0) {
+          clearInterval(timer);
+          // mark timed-out: count as wrong and mark as timed out so user cannot later answer it
+          if (selectedAnswers[currentIndex] === null) {
+            selectedAnswers[currentIndex] = -1; // timed out
+            wrong++;
+          }
+          // move to next
+          currentIndex++;
+          showQuestion();
+        }
+      }, 1000);
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    // Prev/Next navigation
+    prevBtn.addEventListener("click", () => {
+      if (currentIndex > 0) {
+        currentIndex--;
+        clearInterval(timer);
+        showQuestion();
+      }
+    });
+
+    nextBtn.addEventListener("click", () => {
+      currentIndex++;
+      clearInterval(timer);
+      showQuestion();
+    });
+
+    // End quiz and show results
+    function endQuiz(error) {
+      quizActive = false;
+      clearInterval(timer);
+      quizScreen.classList.add("hide");
+      resultScreen.classList.remove("hide");
+
+      if (error) {
+        errorMsg.textContent = "Quiz ended due to rule violation (switched screens 3 times).";
+      } else {
+        errorMsg.textContent = "";
+      }
+
+      const total = shuffledQuestions.length;
+      const percentage = ((score / total) * 100).toFixed(2);
+
+      const statusHTML = percentage >= 75 ? `<span class="pass">PASS 🎉</span>` : `<span class="fail">FAIL ❌</span>`;
+
+      // Show extended particulars: also list unanswered/timeouts counts
+      const timedOutCount = selectedAnswers.filter(v => v === -1).length;
+      const answeredCount = selectedAnswers.filter(v => v !== null && v !== -1).length;
+      const unattempted = total - timedOutCount - answeredCount;
+
+      finalResult.innerHTML = `
+        <p>Total Questions: ${total}</p>
+        <p>Total Correct: ${score}</p>
+        <p>Total Wrong: ${wrong}</p>
+        <p>Timed-out: ${timedOutCount}</p>
+        <p>Unattempted: ${unattempted}</p>
+        <p>Percentage: ${percentage}%</p>
+        <p>Result: ${statusHTML}</p>
+      `;
+
+      // Celebration logic: show only if pass
+      if (percentage >= 75) {
+        celebrateBtn.classList.remove("hide");
+        launchCelebration();
+      } else {
+        celebrateBtn.classList.add("hide");
+        // clear any existing celebration
+        celebration.innerHTML = "";
+      }
+    }
+
+    // Anti-cheat: count blurs (tab/window switching)
+    window.addEventListener("blur", () => {
+      if (!quizActive) return;
+      blurCount++;
+      if (blurCount >= 3) {
+        endQuiz(true);
+      }
+    });
+
+    // re-check if the admin time has been provided before enabling start (already handled by input event)
+    // binds:
+    celebrateBtn.addEventListener("click", () => {
+      // clear old particles and spawn new
+      launchCelebration();
+    });
+
+    // Celebration: flowers + colored paper rise and pause mid-air (stay until Celebrate Again)
+    function launchCelebration() {
+      // clear existing
+      celebration.innerHTML = "";
+
+      // emojis (flowers) that will rise
+      const symbols = ["🌸","🌼","🌺","💮","✨"];
+      const colors = ["#ff4d4d","#4d79ff","#ffd633","#66cc66","#ff66cc","#ff944d"];
+
+      // spawn flower particles
+      for (let i=0; i<14; i++) {
+        const span = document.createElement("span");
+        span.className = "particle";
+        span.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+        // random horizontal position inside celebration area
+        span.style.left = Math.floor(Math.random() * 120) + "px";
+        // random scale/font
+        span.style.fontSize = (14 + Math.random()*16) + "px";
+        // small random rotation
+        span.style.transform = `translateY(0) rotate(${(Math.random()*40-20)}deg)`;
+        // slightly random animation duration for natural look
+        span.style.animationDuration = (1.6 + Math.random()*1.4) + "s";
+        // small horizontal drift using transform translateX at end via CSS inline transition (we keep it simple here)
+        celebration.appendChild(span);
+      }
+
+      // spawn colored paper rectangles
+      for (let i=0; i<12; i++) {
+        const d = document.createElement("div");
+        d.className = "paper";
+        d.style.left = Math.floor(Math.random() * 120) + "px";
+        d.style.background = colors[Math.floor(Math.random() * colors.length)];
+        // slight rotation
+        d.style.transform = `translateY(0) rotate(${(Math.random()*40-20)}deg)`;
+        d.style.animationDuration = (1.6 + Math.random()*1.4) + "s";
+        // give small width/height variance
+        d.style.width = (6 + Math.floor(Math.random()*8)) + "px";
+        d.style.height = (10 + Math.floor(Math.random()*10)) + "px";
+        celebration.appendChild(d);
+      }
+
+      // particles stay in their final positions because animation uses forwards fill (so they persist)
+    }
+
+    // If user navigates to last question and presses Next, showQuestion will call endQuiz automatically.
+    // Important: If quiz loaded earlier but user never answered everything and clicks Next until end, endQuiz runs.
+
+    // Safety: stop timer when page unloads
+    window.addEventListener("beforeunload", () => {
+      clearInterval(timer);
+    });
+  </script>
+</body>
+</html>
